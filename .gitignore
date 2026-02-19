@@ -1,0 +1,69 @@
+# Qt build directories
+build-*
+build/
+*-Build/
+*.pro.user
+*.pro.user.*
+
+# Compiled files
+*.o
+*.obj
+*.exe
+*.dll
+*.so
+*.a
+*.lib
+
+# Qt generated files
+moc_*.cpp
+ui_*.h
+qrc_*.cpp
+moc_*.h
+
+# Qt Creator files
+*.autosave
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# IDE files
+*.swp
+*.swo
+*~
+*.idea
+*.iml
+.vscode/
+
+# Local configuration
+*.local
+.env
+
+# Build outputs
+release/
+debug/
+*.app
+*.app.dSYM
+
+# Dependency directories
+node_modules/
+bower_components/
+
+# Logs
+*.log
+
+# Temporary files
+*.tmp
+*.temp
+
+# Binaries
+MISSIL.exe
+ANY_F_SLIDE.exe
+
+# Release directories (handled separately)
+../fastest_slide发行版/

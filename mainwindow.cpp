@@ -228,7 +228,13 @@ MainWindow::MainWindow(QWidget *parent)
     , ui(new Ui::MainWindow)
 {
     ui->setupUi(this);
-    setWindowTitle("MISSIL - 最速降线求解器");
+    setWindowTitle("最速降线求解器");
+    ui->lineEdit_H->setPlaceholderText("例如: 5");
+    ui->lineEdit_W->setPlaceholderText("例如: 5");
+    ui->lineEdit_n->setPlaceholderText("例如: 1000");
+    ui->lineEdit_out->setReadOnly(true);
+    ui->lineEdit_pre->setReadOnly(true);
+    ui->lineEdit_state->setReadOnly(true);
 }
 
 MainWindow::~MainWindow()

@@ -5,6 +5,11 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      platforms:
+        description: 'Platforms to build (all or windows-only)'
+        required: false
+        default: 'all'
 
 permissions:
   contents: write
@@ -12,6 +17,7 @@ permissions:
 jobs:
   build:
     name: Build (${{ matrix.os }})
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.platforms != 'windows-only' || matrix.os == 'windows-latest' }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -52,12 +58,12 @@ jobs:
           nmake
           Pop-Location
 
-          $exe = Get-ChildItem -Path build -Filter "MISSIL.exe" -Recurse | Select-Object -First 1
+          $exe = Get-ChildItem -Path build -Filter "FastestSlide.exe" -Recurse | Select-Object -First 1
           if (-not $exe) {
-            throw "Built MISSIL.exe was not found."
+            throw "Built FastestSlide.exe was not found."
           }
-          Copy-Item $exe.FullName -Destination dist/MISSIL.exe
-          windeployqt --release --no-translations --compiler-runtime dist/MISSIL.exe
+          Copy-Item $exe.FullName -Destination dist/FastestSlide.exe
+          windeployqt --release --no-translations --compiler-runtime dist/FastestSlide.exe
 
           if ($env:VCToolsRedistDir) {
             Get-ChildItem -Path "$env:VCToolsRedistDir\x64" -Filter "*.CRT" -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
@@ -65,6 +71,7 @@ jobs:
             }
           }
 
+          Rename-Item -Path "dist/FastestSlide.exe" -NewName "最速降线求解器.exe"
           Compress-Archive -Path dist/* -DestinationPath fastest-slide-windows-x64.zip
 
       - name: Build and package (macOS Universal)
@@ -78,14 +85,15 @@ jobs:
           make -j"$(sysctl -n hw.ncpu)"
           popd
 
-          cp -R build/MISSIL.app dist/MISSIL.app
-          macdeployqt dist/MISSIL.app -always-overwrite
-          codesign --force --deep --sign - dist/MISSIL.app
-          file dist/MISSIL.app/Contents/MacOS/MISSIL
+          cp -R build/FastestSlide.app dist/FastestSlide.app
+          macdeployqt dist/FastestSlide.app -always-overwrite
+          mv dist/FastestSlide.app "dist/最速降线求解器.app"
+          codesign --force --deep --sign - "dist/最速降线求解器.app"
+          file "dist/最速降线求解器.app/Contents/MacOS/FastestSlide"
 
           ln -s /Applications dist/Applications
           for attempt in 1 2 3; do
-            if hdiutil create -volname "MISSIL" -srcfolder dist -ov -format UDZO fastest-slide-macos-universal.dmg; then
+            if hdiutil create -volname "最速降线求解器" -srcfolder dist -ov -format UDZO fastest-slide-macos-universal.dmg; then
               break
             fi
             sleep 3
@@ -121,12 +129,12 @@ jobs:
       - name: Publish Release
         uses: softprops/action-gh-release@v2
         with:
-          name: "MISSIL ${{ github.ref_name }} - Brachistochrone Curve Solver / 最速降线求解器"
+          name: "最速降线求解器 ${{ github.ref_name }} - Brachistochrone Curve Solver"
           files: |
             artifacts/fastest-slide-windows-x64.zip
             artifacts/fastest-slide-macos-universal.dmg
           body: |
-            ## MISSIL - Brachistochrone Curve Solver / 最速降线求解器
+            ## 最速降线求解器 (Brachistochrone Curve Solver)
 
             基于 **Qt 6.8.2** 构建的 **macOS (Apple Silicon / Intel 通用架构)** 与 **Windows (x64)** 免安装双平台发行版。
             Cross-platform standalone packages built with **Qt 6.8.2** for **macOS (Universal: Apple Silicon & Intel)** and **Windows (x64)**.
@@ -139,24 +147,24 @@ jobs:
 
             #### macOS 一键下载安装（打开「终端 / Terminal」粘贴回车）
             ```bash
-            hdiutil detach /tmp/fastest-slide-mnt -quiet 2>/dev/null || true; curl -fL -o /tmp/fastest-slide.dmg https://github.com/Uniseem/fastest-slide/releases/download/${{ github.ref_name }}/fastest-slide-macos-universal.dmg && hdiutil attach /tmp/fastest-slide.dmg -mountpoint /tmp/fastest-slide-mnt -nobrowse -quiet && rm -rf /Applications/MISSIL.app && cp -R /tmp/fastest-slide-mnt/MISSIL.app /Applications/ && hdiutil detach /tmp/fastest-slide-mnt -quiet && rm -f /tmp/fastest-slide.dmg && xattr -cr /Applications/MISSIL.app && open -a /Applications/MISSIL.app
+            hdiutil detach /tmp/fastest-slide-mnt -quiet 2>/dev/null || true; curl -fL -o /tmp/fastest-slide.dmg https://github.com/Uniseem/fastest-slide/releases/download/${{ github.ref_name }}/fastest-slide-macos-universal.dmg && hdiutil attach /tmp/fastest-slide.dmg -mountpoint /tmp/fastest-slide-mnt -nobrowse -quiet && rm -rf /Applications/MISSIL.app "/Applications/最速降线求解器.app" && cp -R "/tmp/fastest-slide-mnt/最速降线求解器.app" /Applications/ && hdiutil detach /tmp/fastest-slide-mnt -quiet && rm -f /tmp/fastest-slide.dmg && xattr -cr "/Applications/最速降线求解器.app" && open -a "/Applications/最速降线求解器.app"
             ```
 
             > **若已手动下载 `.dmg` 并拖入了「应用程序」但弹窗报错**，在终端运行这一行即可解除拦截并打开：
             > ```bash
-            > xattr -cr /Applications/MISSIL.app && open -a /Applications/MISSIL.app
+            > xattr -cr "/Applications/最速降线求解器.app" && open -a "/Applications/最速降线求解器.app"
             > ```
 
             #### Windows 一键下载安装（打开「PowerShell」粘贴回车）
             ```powershell
-            $d="$HOME\Desktop\MISSIL"; curl.exe -fL -o "$env:TEMP\fastest-slide.zip" "https://github.com/Uniseem/fastest-slide/releases/download/${{ github.ref_name }}/fastest-slide-windows-x64.zip"; Expand-Archive -Force "$env:TEMP\fastest-slide.zip" $d; Remove-Item "$env:TEMP\fastest-slide.zip"; Get-ChildItem $d -Recurse | Unblock-File; Start-Process "$d\MISSIL.exe"
+            $d="$HOME\Desktop\最速降线求解器"; curl.exe -fL -o "$env:TEMP\fastest-slide.zip" "https://github.com/Uniseem/fastest-slide/releases/download/${{ github.ref_name }}/fastest-slide-windows-x64.zip"; Expand-Archive -Force "$env:TEMP\fastest-slide.zip" $d; Remove-Item "$env:TEMP\fastest-slide.zip"; Get-ChildItem $d -Recurse | Unblock-File; Start-Process "$d\最速降线求解器.exe"
             ```
 
             ---
 
             ### 📦 手动下载说明 / Manual Downloads
-            - **macOS (Universal `arm64` + `x86_64`)**: `fastest-slide-macos-universal.dmg` — 打开镜像将 `MISSIL.app` 拖入 `Applications`，首次运行前执行上方 `xattr -cr /Applications/MISSIL.app`
-            - **Windows (x64)**: `fastest-slide-windows-x64.zip` — 解压后运行 `MISSIL.exe`（若弹出 SmartScreen 提示，点击「更多信息」→「仍要运行」）
+            - **macOS (Universal `arm64` + `x86_64`)**: `fastest-slide-macos-universal.dmg` — 打开镜像将 `最速降线求解器.app` 拖入 `Applications`，首次运行前执行上方 `xattr -cr "/Applications/最速降线求解器.app"`
+            - **Windows (x64)**: `fastest-slide-windows-x64.zip` — 解压后运行 `最速降线求解器.exe`（若弹出 SmartScreen 提示，点击「更多信息」→「仍要运行」）
 
             ### ✨ 功能特点 / Features
             - **双重求解方法 / Dual Solution Methods**：同时计算高度离散二分数值解与摆线解析精确解（牛顿法）

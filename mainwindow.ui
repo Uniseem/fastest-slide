@@ -11,16 +11,16 @@
    </rect>
   </property>
   <property name="windowTitle">
-   <string>MainWindow</string>
+   <string>最速降线求解器</string>
   </property>
   <widget class="QWidget" name="centralwidget">
    <widget class="QPushButton" name="pushButton_cal">
     <property name="geometry">
      <rect>
-      <x>10</x>
-      <y>170</y>
-      <width>75</width>
-      <height>24</height>
+      <x>12</x>
+      <y>236</y>
+      <width>110</width>
+      <height>34</height>
      </rect>
     </property>
     <property name="text">
@@ -40,10 +40,10 @@
    <widget class="QWidget" name="layoutWidget">
     <property name="geometry">
      <rect>
-      <x>10</x>
-      <y>10</y>
-      <width>227</width>
-      <height>154</height>
+      <x>12</x>
+      <y>16</y>
+      <width>220</width>
+      <height>208</height>
      </rect>
     </property>
     <layout class="QHBoxLayout" name="horizontalLayout">

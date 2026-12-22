@@ -9,6 +9,8 @@ class MainWindow;
 }
 QT_END_NAMESPACE
 
+class QTimer;
+
 class MainWindow : public QMainWindow
 {
     Q_OBJECT
@@ -22,6 +24,7 @@ private slots:
 
 private:
     Ui::MainWindow *ui;
+    QTimer *animTimer = nullptr;
     double solveBrachistochrone(double G, double H, int n);
     double GetTime(double W, double H, int n);
 };

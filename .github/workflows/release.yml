@@ -17,7 +17,7 @@ permissions:
 jobs:
   build:
     name: Build (${{ matrix.os }})
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.platforms != 'windows-only' || matrix.os == 'windows-latest' }}
+    if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.platforms != 'windows-only' || matrix.os == 'windows-latest' }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false

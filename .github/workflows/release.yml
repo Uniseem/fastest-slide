@@ -15,27 +15,14 @@ permissions:
   contents: write
 
 jobs:
-  build:
-    name: Build (${{ matrix.os }})
-    if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.platforms != 'windows-only' || matrix.os == 'windows-latest' }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            qt_arch: win64_msvc2022_64
-            artifact_name: fastest-slide-windows-x64
-          - os: macos-latest
-            qt_arch: clang_64
-            artifact_name: fastest-slide-macos-universal
-
+  build-windows:
+    name: Build (windows-latest)
+    runs-on: windows-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up MSVC environment (Windows)
-        if: runner.os == 'Windows'
+      - name: Set up MSVC environment
         uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
@@ -45,11 +32,10 @@ jobs:
         with:
           version: '6.8.2'
           target: 'desktop'
-          arch: ${{ matrix.qt_arch }}
+          arch: 'win64_msvc2022_64'
           cache: true
 
       - name: Build and package (Windows x64)
-        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path build, dist | Out-Null
@@ -74,8 +60,29 @@ jobs:
           Rename-Item -Path "dist/FastestSlide.exe" -NewName "最速降线求解器.exe"
           Compress-Archive -Path dist/* -DestinationPath fastest-slide-windows-x64.zip
 
+      - name: Upload Windows package
+        uses: actions/upload-artifact@v4
+        with:
+          name: fastest-slide-windows-x64
+          path: fastest-slide-windows-x64.zip
+
+  build-macos:
+    name: Build (macos-latest)
+    if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.platforms != 'windows-only' }}
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Qt 6.8.2
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.2'
+          target: 'desktop'
+          arch: 'clang_64'
+          cache: true
+
       - name: Build and package (macOS Universal)
-        if: runner.os == 'macOS'
         shell: bash
         run: |
           set -euo pipefail
@@ -100,23 +107,15 @@ jobs:
           done
           test -f fastest-slide-macos-universal.dmg
 
-      - name: Upload Windows package
-        if: runner.os == 'Windows'
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.artifact_name }}
-          path: fastest-slide-windows-x64.zip
-
       - name: Upload macOS package
-        if: runner.os == 'macOS'
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact_name }}
+          name: fastest-slide-macos-universal
           path: fastest-slide-macos-universal.dmg
 
   release:
     name: Publish GitHub Release
-    needs: build
+    needs: [build-windows, build-macos]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:

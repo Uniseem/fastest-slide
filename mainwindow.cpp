@@ -1,12 +1,21 @@
 #include "mainwindow.h"
 #include "ui_mainwindow.h"
-#include<iostream>
-#include<vector>
-#include<cmath>
-#include<string>
-#include<QString>
-#include<qcustomplot.h>
-#include<QTime>
+#include <algorithm>
+#include <cmath>
+#include <iostream>
+#include <string>
+#include <vector>
+#include <QDebug>
+#include <QString>
+#include <QTime>
+#include <QTimer>
+#include <QVector>
+#include <qcustomplot.h>
+
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+
 using namespace std;
 
 double MainWindow::GetTime(double W, double H, int n)
@@ -99,7 +108,11 @@ double MainWindow::GetTime(double W, double H, int n)
     return t_total;
 }
 
-double  MainWindow::solveBrachistochrone(double G, double H, int n) {
+double MainWindow::solveBrachistochrone(double G, double H, int n) {
+    if (G <= 0 || H <= 0 || n <= 1) {
+        qDebug() << "Invalid input parameters";
+        return 0.0;
+    }
     double h = H / n; // 每个切片的高度
     double g = 9.8;   // 重力加速度
 
@@ -112,7 +125,7 @@ double  MainWindow::solveBrachistochrone(double G, double H, int n) {
     int i = 1;      // 迭代计数器
 
     // 二分法求解参数 c
-    while (abs(f) > 1e-10) {
+    while (std::abs(f) > 1e-10 && i < 100000) {
         double s = 0;
 
         // 计算 s
@@ -151,7 +164,7 @@ double  MainWindow::solveBrachistochrone(double G, double H, int n) {
     // 输出路径宽度
     double width = x[n] - x[0];
     cout << "计算出的路径宽度: " << width << endl;
-    double*y=new double[n+1];
+    vector<double> y(n + 1);
     for(int i=0;i<=n;i++){
         y[i]=H-i*h;
     }
@@ -184,7 +197,7 @@ double  MainWindow::solveBrachistochrone(double G, double H, int n) {
     int currentStep = 0;  // 当前步数
 
     // 连接定时器的超时信号
-    connect(timer, &QTimer::timeout, [=]() mutable {
+    connect(timer, &QTimer::timeout, this, [=]() mutable {
         if (currentStep >= steps) {
             timer->stop();  // 停止定时器
             timer->deleteLater();  // 释放定时器
@@ -215,6 +228,7 @@ MainWindow::MainWindow(QWidget *parent)
     , ui(new Ui::MainWindow)
 {
     ui->setupUi(this);
+    setWindowTitle("MISSIL - 最速降线求解器");
 }
 
 MainWindow::~MainWindow()
@@ -224,18 +238,22 @@ MainWindow::~MainWindow()
 
 void MainWindow::on_pushButton_cal_clicked()
 {
+    double H = ui->lineEdit_H->text().toDouble();
+    double G = ui->lineEdit_W->text().toDouble();
+    int n = ui->lineEdit_n->text().toInt();
+    if (H <= 0 || G <= 0 || n <= 1) {
+        ui->lineEdit_state->setText("请输入有效参数（宽、高 > 0，切片数 > 1）");
+        return;
+    }
     QString s1="正在计算中，请稍等",s2="计算完成！";
     ui->lineEdit_state->setText(s1);
-    double H=ui->lineEdit_H->text().toDouble();
-    double G=ui->lineEdit_W->text().toDouble();
-    double n=ui->lineEdit_n->text().toInt();
     double T=solveBrachistochrone(G,H,n);
     double T2=GetTime(G,H,n);
-     ui->lineEdit_state->setText(s2);
-   QString s = QString::number(T, 'f', 6);
-     QString s3 = QString::number(T2, 'f', 6);
+    ui->lineEdit_state->setText(s2);
+    QString s = QString::number(T, 'f', 6);
+    QString s3 = QString::number(T2, 'f', 6);
     ui->lineEdit_out->setText(s);
-     ui->lineEdit_pre->setText(s3);
+    ui->lineEdit_pre->setText(s3);
 }
 
 

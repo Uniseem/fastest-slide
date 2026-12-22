@@ -1,0 +1,141 @@
+name: Build and Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            qt_arch: win64_msvc2022_64
+            artifact_name: fastest-slide-windows-x64
+          - os: macos-latest
+            qt_arch: clang_64
+            artifact_name: fastest-slide-macos-universal
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up MSVC environment (Windows)
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install Qt 6.8.2
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.2'
+          target: 'desktop'
+          arch: ${{ matrix.qt_arch }}
+          cache: true
+
+      - name: Build and package (Windows x64)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path build, dist | Out-Null
+          Push-Location build
+          qmake ../MISSIL.pro "CONFIG+=release" "CONFIG-=debug_and_release"
+          nmake
+          Pop-Location
+
+          $exe = Get-ChildItem -Path build -Filter "MISSIL.exe" -Recurse | Select-Object -First 1
+          if (-not $exe) {
+            throw "Built MISSIL.exe was not found."
+          }
+          Copy-Item $exe.FullName -Destination dist/MISSIL.exe
+          windeployqt --release --no-translations --compiler-runtime dist/MISSIL.exe
+
+          if ($env:VCToolsRedistDir) {
+            Get-ChildItem -Path "$env:VCToolsRedistDir\x64" -Filter "*.CRT" -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
+              Copy-Item -Path "$($_.FullName)\*.dll" -Destination dist -ErrorAction SilentlyContinue
+            }
+          }
+
+          Compress-Archive -Path dist/* -DestinationPath fastest-slide-windows-x64.zip
+
+      - name: Build and package (macOS Universal)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build dist
+          pushd build
+          qmake ../MISSIL.pro "CONFIG+=release"
+          make -j"$(sysctl -n hw.ncpu)"
+          popd
+
+          cp -R build/MISSIL.app dist/MISSIL.app
+          macdeployqt dist/MISSIL.app -always-overwrite
+          codesign --force --deep --sign - dist/MISSIL.app
+          file dist/MISSIL.app/Contents/MacOS/MISSIL
+
+          ln -s /Applications dist/Applications
+          for attempt in 1 2 3; do
+            if hdiutil create -volname "MISSIL" -srcfolder dist -ov -format UDZO fastest-slide-macos-universal.dmg; then
+              break
+            fi
+            sleep 3
+          done
+          test -f fastest-slide-macos-universal.dmg
+
+      - name: Upload Windows package
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: fastest-slide-windows-x64.zip
+
+      - name: Upload macOS package
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: fastest-slide-macos-universal.dmg
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Publish Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "MISSIL ${{ github.ref_name }} - Brachistochrone Curve Solver / 最速降线求解器"
+          files: |
+            artifacts/fastest-slide-windows-x64.zip
+            artifacts/fastest-slide-macos-universal.dmg
+          body: |
+            ## MISSIL - Brachistochrone Curve Solver / 最速降线求解器
+
+            Cross-platform standalone packages built with **Qt 6.8.2** for **Windows (x64)** and **macOS (Universal: Apple Silicon & Intel)**.
+            基于 **Qt 6.8.2** 构建的 **Windows (x64)** 与 **macOS (Apple Silicon / Intel 通用架构)** 免安装双平台发行版。
+
+            ### Downloads / 下载说明
+            - **Windows (x64)**: `fastest-slide-windows-x64.zip` — 解压后直接运行 `MISSIL.exe`
+            - **macOS (Universal `arm64` + `x86_64`)**: `fastest-slide-macos-universal.dmg` — 打开镜像并将 `MISSIL.app` 拖入 `Applications`（若首次打开提示未签名应用，可在终端执行 `xattr -cr /Applications/MISSIL.app`）
+
+            ### Features / 功能特点
+            - **双重求解方法 / Dual Solution Methods**：同时计算高度离散二分数值解与摆线解析精确解（牛顿法）
+            - **动态可视化 / Animated Visualization**：基于 `QCustomPlot` 的曲线对比与动态绘制
+            - **参数自由调节 / Adjustable Parameters**：支持自定义高度 `H`、宽度 `W` 与离散分段数 `n`

@@ -1,13 +1,13 @@
-QT       += core gui
+QT       += core gui widgets printsupport
 
-QT+ =charts
-greaterThan(QT_MAJOR_VERSION, 4): QT += widgets printsupport
+TARGET = MISSIL
+TEMPLATE = app
 
 CONFIG += c++17
+DEFINES += _USE_MATH_DEFINES
 
-# You can make your code fail to compile if it uses deprecated APIs.
-# In order to do so, uncomment the following line.
-#DEFINES += QT_DISABLE_DEPRECATED_BEFORE=0x060000    # disables all the APIs deprecated before Qt 6.0.0
+msvc: QMAKE_CXXFLAGS += /utf-8
+macx: QMAKE_APPLE_DEVICE_ARCHS = x86_64 arm64
 
 SOURCES += \
     main.cpp \

@@ -1,5 +1,18 @@
 ﻿$ErrorActionPreference = 'Stop'
 if ($PSVersionTable.PSVersion.Major -ge 7) { $PSNativeCommandUseErrorActionPreference = $true }
+$tools = 'C:\UniseemBuild'
+$env:RUSTUP_HOME = "$tools\rustup"
+$env:CARGO_HOME = "$tools\cargo"
+$env:QT_ROOT_DIR = "$tools\Qt\6.8.2\msvc2022_64"
+$node = Get-ChildItem "$tools\Node" -Directory | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+$ffmpeg = Get-ChildItem "$tools\ffmpeg" -Directory -ErrorAction SilentlyContinue | Select-Object -First 1
+$env:Path = @($node.FullName, "$tools\Tools\node_modules\.bin", "$tools\go\bin", "$tools\Python", "$tools\Python\Scripts", "$tools\cargo\bin", "$tools\flutter\bin", "$($ffmpeg.FullName)\bin", "C:\Program Files\Git\bin", $env:Path) -join ';'
+$env:CI = 'true'
+$env:FLUTTER_SUPPRESS_ANALYTICS = 'true'
+$env:PUB_CACHE = "$tools\pub-cache"
+$env:GIT_CONFIG_COUNT = '1'
+$env:GIT_CONFIG_KEY_0 = 'safe.directory'
+$env:GIT_CONFIG_VALUE_0 = 'C:/UniseemBuild/flutter'
 $env:RELEASE_TAG = if ($env:CI_COMMIT_TAG) { $env:CI_COMMIT_TAG } else { $env:RELEASE_TAG }
 if ($env:RELEASE_TAG -notmatch '^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,110}$') { throw 'Invalid RELEASE_TAG' }
 $env:RUNNER_TEMP = Join-Path $env:CI_PROJECT_DIR '.job-temp'
@@ -9,7 +22,7 @@ $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.e
 if (!(Test-Path $vswhere)) { throw 'Install Visual Studio Build Tools with the Desktop C++ workload on the Windows runner' }
 $vsroot = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 if (!$vsroot) { throw 'Missing MSVC x64 build tools' }
-& cmd.exe /c "`"`"$vsroot\Common7\Tools\VsDevCmd.bat`" -arch=x64 -host_arch=x64 >nul && set`"" | ForEach-Object {
+& $env:ComSpec /d /c ('call "' + $vsroot + '\Common7\Tools\VsDevCmd.bat" -no_logo -arch=x64 -host_arch=x64 >nul && set') | ForEach-Object {
     if ($_ -match '^([^=]+)=(.*)$') { [Environment]::SetEnvironmentVariable($Matches[1],$Matches[2],'Process') }
 }
 Check-Exit

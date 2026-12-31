@@ -34,6 +34,20 @@ check-windows:
     GIT_STRATEGY: none
   script:
   - |
+    $tools = 'C:\UniseemBuild'
+    $env:RUSTUP_HOME = "$tools\rustup"
+    $env:CARGO_HOME = "$tools\cargo"
+    $env:QT_ROOT_DIR = "$tools\Qt\6.8.2\msvc2022_64"
+    $node = Get-ChildItem "$tools\Node" -Directory | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    $ffmpeg = Get-ChildItem "$tools\ffmpeg" -Directory -ErrorAction SilentlyContinue | Select-Object -First 1
+    $env:Path = @($node.FullName, "$tools\Tools\node_modules\.bin", "$tools\go\bin", "$tools\Python", "$tools\Python\Scripts", "$tools\cargo\bin", "$tools\flutter\bin", "$($ffmpeg.FullName)\bin", "C:\Program Files\Git\bin", $env:Path) -join ';'
+    $env:CI = 'true'
+    $env:FLUTTER_SUPPRESS_ANALYTICS = 'true'
+    $env:PUB_CACHE = "$tools\pub-cache"
+    $env:GIT_CONFIG_COUNT = '1'
+    $env:GIT_CONFIG_KEY_0 = 'safe.directory'
+    $env:GIT_CONFIG_VALUE_0 = 'C:/UniseemBuild/flutter'
+    $env:Path = "$env:QT_ROOT_DIR\bin;$env:Path"
     $ErrorActionPreference = "Stop"
     foreach ($tool in "git","pwsh","node","npm","pnpm","go","cargo","rustup","python","qmake","flutter","ffmpeg","cmake","bash","makensis") {
       $ok = [bool](Get-Command $tool -ErrorAction SilentlyContinue)
@@ -44,6 +58,30 @@ check-windows:
     Write-Host "Runner tool MSVC = $ok"
     $arch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture
     Write-Host "Runner arch $arch"
-    $pub = Join-Path $env:ProgramData 'ssh\ssh_host_ed25519_key.pub'
-    if (Test-Path $pub) { $public = (& ssh-keygen -lf $pub); Write-Host "Runner host fingerprint $($public.Split(' ')[1])" }
-    Write-Host "Runner available GB $([math]::Round((Get-PSDrive -Name C).Free / 1GB))"
+    $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+    if (!(Test-Path $vswhere)) { throw 'Install Visual Studio Build Tools with the Desktop C++ workload on the Windows runner' }
+    $vsroot = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    if (!$vsroot) { throw 'Missing MSVC x64 build tools' }
+    & $env:ComSpec /d /c ('call "' + $vsroot + '\Common7\Tools\VsDevCmd.bat" -no_logo -arch=x64 -host_arch=x64 >nul && set') | ForEach-Object {
+        if ($_ -match '^([^=]+)=(.*)$') { [Environment]::SetEnvironmentVariable($Matches[1],$Matches[2],'Process') }
+    }
+    if ($LASTEXITCODE) { throw "MSVC environment" }
+
+    $ErrorActionPreference = "Stop"
+    $testDir = Join-Path ([IO.Path]::GetTempPath()) ("uniseem-test-" + $env:CI_JOB_ID)
+    New-Item -ItemType Directory -Force $testDir | Out-Null
+    Set-Location $testDir
+    Set-Content probe.cpp -Value '#include <QtCore/qglobal.h>
+    int main() {return qVersion()[0] == 54 ? 0 : 1;}' -Encoding ASCII
+    Set-Content probe.pro -Value "QT -= gui`nCONFIG += console release`nSOURCES += probe.cpp" -Encoding ASCII
+    qmake probe.pro
+    if ($LASTEXITCODE) { throw 'qmake' }
+    nmake /NOLOGO
+    if ($LASTEXITCODE) { throw 'nmake' }
+    & .\release\probe.exe
+    if ($LASTEXITCODE) { throw 'Qt test failed' }
+    node --version
+    go version
+    cargo --version
+    python --version
+    Write-Host "Runner tool Qt smoke = True"

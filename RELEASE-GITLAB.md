@@ -1,0 +1,15 @@
+# 发版
+
+在[个人 GitLab](https://gitlab.anylocate.cc/anylocate/fastest-slide/-/pipelines/new) 选择 `main`，设置 `RELEASE_TAG` 为本次版本标签。推送受保护的版本标签也会启动发版。使用同一提交构建。日常推送不发版。
+
+## macOS
+
+Qt 6.8.2 clang_64，按项目 .pro 文件运行 qmake、make 和 macdeployqt，本机签名后制作通用 DMG。打包、签名和公证均由维护者在自己的 Mac 上完成。
+
+## 下载和发布
+
+从同一条成功的 GitLab 流水线下载 `windows-qt` 的作业归档。只取各归档中 `release-files/` 目录内的文件，核对版本、提交和架构。加入本机生成的 macOS 成品。将成品原样上传到同一标签的 GitHub Release 草稿，检查校验值后再发布。GitHub Actions 不构建发布包。
+
+## 构建条件
+
+- Windows 需要 MSVC 2022 和 Python，已有 Qt 6.8.2 时可设置 QT_ROOT_DIR。

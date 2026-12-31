@@ -1,0 +1,49 @@
+stages:
+- prepare
+- build
+- package
+- images
+- deliver
+variables:
+  GIT_DEPTH: '30'
+  GIT_STRATEGY: clone
+windows-qt:
+  stage: build
+  tags:
+  - windows
+  - powershell
+  rules:
+  - if: $CI_COMMIT_TAG && $CI_COMMIT_REF_PROTECTED == "true"
+  - if: ($CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api") && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"
+      && $RELEASE_TAG
+  script:
+  - '& (Join-Path $env:CI_PROJECT_DIR ''.gitlab/release/windows-qt.ps1'')'
+  artifacts:
+    name: $CI_PROJECT_PATH_SLUG-$CI_COMMIT_SHORT_SHA-windows-qt
+    expire_in: 14 days
+    paths:
+    - release-files/
+check-windows:
+  stage: prepare
+  tags:
+  - windows
+  - powershell
+  rules:
+  - if: $CI_PIPELINE_SOURCE == "api" && $CHECK_TOOLS == "1" && $CI_COMMIT_REF_PROTECTED == "true" && $RELEASE_TAG == null && $CI_COMMIT_TAG == null
+  variables:
+    GIT_STRATEGY: none
+  script:
+  - |
+    $ErrorActionPreference = "Stop"
+    foreach ($tool in "git","pwsh","node","npm","pnpm","go","cargo","rustup","python","qmake","flutter","ffmpeg","cmake","bash","makensis") {
+      $ok = [bool](Get-Command $tool -ErrorAction SilentlyContinue)
+      Write-Host "Runner tool $tool = $ok"
+    }
+    $vs = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+    $ok = (Test-Path $vs) -and [bool](& $vs -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath)
+    Write-Host "Runner tool MSVC = $ok"
+    $arch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture
+    Write-Host "Runner arch $arch"
+    $pub = Join-Path $env:ProgramData 'ssh\ssh_host_ed25519_key.pub'
+    if (Test-Path $pub) { $public = (& ssh-keygen -lf $pub); Write-Host "Runner host fingerprint $($public.Split(' ')[1])" }
+    Write-Host "Runner available GB $([math]::Round((Get-PSDrive -Name C).Free / 1GB))"

@@ -23,6 +23,7 @@ windows-qt:
     expire_in: 14 days
     paths:
     - release-files/
+    - .delivery/$CI_JOB_ID/
 check-windows:
   stage: prepare
   tags:

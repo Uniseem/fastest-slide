@@ -13,3 +13,4 @@ Qt 6.8.2 clang_64，按项目 .pro 文件运行 qmake、make 和 macdeployqt，�
 ## 构建条件
 
 - Windows 需要 MSVC 2022 和 Python，已有 Qt 6.8.2 时可设置 QT_ROOT_DIR。
+- 归档较大时，作业把成品按 48 MiB 分片保存到本项目 Generic Packages 的 ci-delivery/<作业 ID>。下载作业归档中的 parts.sha256，按序下载并校验各分片，连接后解开 tar.gz。小文件直接保留在作业归档里。

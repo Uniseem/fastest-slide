@@ -64,3 +64,33 @@ Rename-Item -Path "dist/FastestSlide.exe" -NewName "最速降线求解器.exe"
 Compress-Archive -Path dist/* -DestinationPath fastest-slide-windows-x64.zip
 Copy-Item *.zip release-files/ -ErrorAction Stop
 if (-not (Get-ChildItem -File -Recurse release-files)) { throw "Missing release files" }
+
+$delivery = ".delivery/$env:CI_JOB_ID"
+New-Item -ItemType Directory -Path $delivery -Force | Out-Null
+[IO.File]::WriteAllText("$PWD/$delivery/job", $env:CI_JOB_ID)
+[IO.File]::WriteAllText("$PWD/$delivery/tag", $env:RELEASE_TAG)
+[IO.File]::WriteAllText("$PWD/$delivery/commit", $env:CI_COMMIT_SHA)
+$bytes = (Get-ChildItem release-files -File -Recurse | Measure-Object Length -Sum).Sum
+if ($bytes -gt 72MB) {
+  $archive = "$env:RUNNER_TEMP\delivery.tgz"
+  tar.exe -czf $archive release-files
+  Check-Exit
+  $inputFile = [IO.File]::OpenRead($archive)
+  $buffer = New-Object byte[] (48MB)
+  $number = 0
+  try {
+    while (($count = $inputFile.Read($buffer, 0, $buffer.Length)) -gt 0) {
+      $file = "part{0:D5}" -f $number
+      $chunk = "$env:RUNNER_TEMP\$file"
+      $stream = [IO.File]::Create($chunk)
+      try { $stream.Write($buffer, 0, $count) } finally { $stream.Dispose() }
+      $url = "$env:CI_API_V4_URL/projects/$env:CI_PROJECT_ID/packages/generic/ci-delivery/$env:CI_JOB_ID/$file"
+      curl.exe --fail --silent --show-error --retry 2 --header "JOB-TOKEN: $env:CI_JOB_TOKEN" --upload-file $chunk $url -o NUL
+      Check-Exit
+      $hash = (Get-FileHash -Algorithm SHA256 $chunk).Hash.ToLowerInvariant()
+      Add-Content -Encoding ASCII "$delivery/parts.sha256" "$hash  $file"
+      $number++
+    }
+  } finally { $inputFile.Dispose() }
+  Move-Item release-files "$env:RUNNER_TEMP\saved-files"
+}

@@ -1,0 +1,134 @@
+name: Release
+'on':
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        type: string
+        required: false
+        description: Version to build
+      check_tools:
+        type: string
+        required: false
+        description: 1 = runner self-test only
+      push_images:
+        type: string
+        required: false
+        description: 1 = publish registry images
+      manual_job:
+        type: string
+        required: false
+        description: Optional job name (npm-publish or development)
+  push:
+    tags:
+    - v*
+permissions:
+  contents: read
+jobs:
+  windows-qt:
+    if: ${{ (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_tag
+      != '' && inputs.check_tools != '1') }}
+    runs-on: nl-windows
+    env:
+      CI_PROJECT_DIR: ${{ github.workspace }}
+      CI_COMMIT_SHA: ${{ github.sha }}
+      CI_COMMIT_TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
+      CI_PIPELINE_ID: ${{ github.run_id }}
+      CI_JOB_NAME: windows-qt
+      CI_JOB_ID: ${{ github.run_id }}-windows-qt
+      RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.release_tag || '' }}
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 30
+        persist-credentials: false
+    - name: windows-qt
+      shell: pwsh
+      run: '& (Join-Path $env:CI_PROJECT_DIR ''.gitea/release/windows-qt.ps1'')'
+    - name: Package output
+      shell: pwsh
+      run: |-
+        $ErrorActionPreference='Stop'
+        New-Item -ItemType Directory -Force .handoff | Out-Null
+        tar.exe -czf .handoff/bundle.tar.gz release-files
+        if ($LASTEXITCODE) { throw 'tar failed' }
+        Set-Content .handoff/commit $env:CI_COMMIT_SHA -Encoding ascii
+        Set-Content .handoff/tag $env:RELEASE_TAG -Encoding ascii
+        Set-Content .handoff/sha256 (Get-FileHash .handoff/bundle.tar.gz).Hash -Encoding ascii
+    - uses: actions/upload-artifact@v4
+      with:
+        name: windows-qt
+        path: .handoff/
+        if-no-files-found: error
+        retention-days: 14
+        compression-level: 0
+        include-hidden-files: true
+  check-windows:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.check_tools == '1' && !inputs.release_tag }}
+    runs-on: nl-windows
+    env:
+      CI_PROJECT_DIR: ${{ github.workspace }}
+      CI_COMMIT_SHA: ${{ github.sha }}
+      CI_COMMIT_TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
+      CI_PIPELINE_ID: ${{ github.run_id }}
+      CI_JOB_NAME: check-windows
+      CI_JOB_ID: ${{ github.run_id }}-check-windows
+      RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.release_tag || '' }}
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 30
+        persist-credentials: false
+    - name: check-windows
+      shell: pwsh
+      run: |
+        $tools = 'C:\UniseemBuild'
+        $env:RUSTUP_HOME = "$tools\rustup"
+        $env:CARGO_HOME = "$tools\cargo"
+        $env:QT_ROOT_DIR = "$tools\Qt\6.8.2\msvc2022_64"
+        $node = Get-ChildItem "$tools\Node" -Directory | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        $ffmpeg = Get-ChildItem "$tools\ffmpeg" -Directory -ErrorAction SilentlyContinue | Select-Object -First 1
+        $env:Path = @($node.FullName, "$tools\Tools\node_modules\.bin", "$tools\go\bin", "$tools\Python", "$tools\Python\Scripts", "$tools\cargo\bin", "$tools\flutter\bin", "$($ffmpeg.FullName)\bin", "C:\Program Files\Git\bin", $env:Path) -join ';'
+        $env:CI = 'true'
+        $env:FLUTTER_SUPPRESS_ANALYTICS = 'true'
+        $env:PUB_CACHE = "$tools\pub-cache"
+        $env:GIT_CONFIG_COUNT = '1'
+        $env:GIT_CONFIG_KEY_0 = 'safe.directory'
+        $env:GIT_CONFIG_VALUE_0 = 'C:/UniseemBuild/flutter'
+        $env:Path = "$env:QT_ROOT_DIR\bin;$env:Path"
+        $ErrorActionPreference = "Stop"
+        foreach ($tool in "git","pwsh","node","npm","pnpm","go","cargo","rustup","python","qmake","flutter","ffmpeg","cmake","bash","makensis") {
+          $ok = [bool](Get-Command $tool -ErrorAction SilentlyContinue)
+          Write-Host "Runner tool $tool = $ok"
+        }
+        $vs = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+        $ok = (Test-Path $vs) -and [bool](& $vs -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath)
+        Write-Host "Runner tool MSVC = $ok"
+        $arch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture
+        Write-Host "Runner arch $arch"
+        $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+        if (!(Test-Path $vswhere)) { throw 'Install Visual Studio Build Tools with the Desktop C++ workload on the Windows runner' }
+        $vsroot = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+        if (!$vsroot) { throw 'Missing MSVC x64 build tools' }
+        & $env:ComSpec /d /c ('call "' + $vsroot + '\Common7\Tools\VsDevCmd.bat" -no_logo -arch=x64 -host_arch=x64 >nul && set') | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$') { [Environment]::SetEnvironmentVariable($Matches[1],$Matches[2],'Process') }
+        }
+        if ($LASTEXITCODE) { throw "MSVC environment" }
+
+        $ErrorActionPreference = "Stop"
+        $testDir = Join-Path ([IO.Path]::GetTempPath()) ("uniseem-test-" + $env:CI_JOB_ID)
+        New-Item -ItemType Directory -Force $testDir | Out-Null
+        Set-Location $testDir
+        Set-Content probe.cpp -Value '#include <QtCore/qglobal.h>
+        int main() {return qVersion()[0] == 54 ? 0 : 1;}' -Encoding ASCII
+        Set-Content probe.pro -Value "QT -= gui`nCONFIG += console release`nSOURCES += probe.cpp" -Encoding ASCII
+        qmake probe.pro
+        if ($LASTEXITCODE) { throw 'qmake' }
+        nmake /NOLOGO
+        if ($LASTEXITCODE) { throw 'nmake' }
+        & .\release\probe.exe
+        if ($LASTEXITCODE) { throw 'Qt test failed' }
+        node --version
+        go version
+        cargo --version
+        python --version
+        Write-Host "Runner tool Qt smoke = True"
